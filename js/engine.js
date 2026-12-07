@@ -643,6 +643,23 @@
         .filter((c) => !c.completed)
         .reduce((sum, c) => sum + (Number(c.estimatedMinutes) || 0), 0);
 
+      const last30Days = [];
+      for (let offset = 29; offset >= 0; offset--) {
+        const dStr = Utils.addDays(todayStr, -offset);
+        const mins = minsByDate.get(dStr) || 0;
+        let level = 0;
+        if (mins >= 210) level = 4;
+        else if (mins >= 140) level = 3;
+        else if (mins >= 75) level = 2;
+        else if (mins > 0) level = 1;
+        last30Days.push({
+          date: dStr,
+          label: Utils.formatDate(dStr, { includeWeekday: false }),
+          minutes: mins,
+          level
+        });
+      }
+
       const revisedCount = state.chapters.filter((c) => c.completed && c.revised).length;
 
       return {
@@ -650,11 +667,101 @@
         weeklyMinutes,
         todayLoggedMinutes: minsByDate.get(todayStr) || 0,
         last7Days,
+        last30Days,
         avgMockPercent,
         totalMocks: mocks.length,
         totalPendingMinutes,
         revisedCount
       };
+    },
+
+    /**
+     * What-If Pace & Readiness Simulator
+     * Models syllabus finish date and readiness impact under hypothetical daily hours & revision buffer.
+     */
+    simulatePace(state, { dailyMinutes = 240, bufferDays = 3, now = new Date() } = {}) {
+      const { Utils } = global.ExamFlow;
+      const todayStr = Utils.getTodayStr(now);
+      const safeDailyMins = Math.max(30, Number(dailyMinutes) || 240);
+      const safeBuffer = Math.max(0, Number(bufferDays) || 0);
+
+      const pendingMinutes = state.chapters
+        .filter((c) => !c.completed)
+        .reduce((sum, c) => sum + (Number(c.estimatedMinutes) || 0), 0);
+
+      const daysNeeded = pendingMinutes === 0 ? 0 : Math.ceil(pendingMinutes / safeDailyMins);
+      const projectedFinishDate = Utils.addDays(todayStr, daysNeeded);
+
+      const upcomingExams = this.getSortedExams(state, now).filter((e) => !e.isPast);
+      const firstExam = upcomingExams[0] || null;
+      const daysUntilFirstExam = firstExam ? Math.max(0, firstExam.daysDiff) : null;
+
+      // Simulate per-subject readiness under hypothetical daily study capacity
+      const simState = {
+        ...state,
+        profile: { ...state.profile, dailyStudyMinutes: safeDailyMins }
+      };
+      const baseMetrics = this.getSubjectMetrics(state, now);
+      const simMetrics = this.getSubjectMetrics(simState, now);
+
+      const subjectProjections = simMetrics.map((m, idx) => {
+        const before = baseMetrics[idx] ? baseMetrics[idx].readiness.score : m.readiness.score;
+        const effectiveDays = m.daysToExam !== null ? Math.max(1, m.daysToExam - safeBuffer) : null;
+        const recommendedDailyMins =
+          effectiveDays !== null && m.pendingMinutes > 0
+            ? Math.ceil(m.pendingMinutes / effectiveDays)
+            : 0;
+        const feasible = effectiveDays === null || m.pendingMinutes === 0 || recommendedDailyMins <= safeDailyMins;
+        return {
+          subject: m.subject,
+          beforeScore: before,
+          simScore: m.readiness.score,
+          pendingMinutes: m.pendingMinutes,
+          daysToExam: m.daysToExam,
+          effectiveDays,
+          recommendedDailyMins,
+          feasible
+        };
+      });
+
+      const marginDays =
+        daysUntilFirstExam !== null ? daysUntilFirstExam - safeBuffer - daysNeeded : null;
+
+      return {
+        dailyMinutes: safeDailyMins,
+        bufferDays: safeBuffer,
+        pendingMinutes,
+        daysNeeded,
+        projectedFinishDate,
+        firstExam,
+        daysUntilFirstExam,
+        marginDays,
+        subjectProjections
+      };
+    },
+
+    /**
+     * Gap analysis between consecutive upcoming exams for Visual Exam Timeline
+     */
+    getExamGapAnalysis(state, now = new Date()) {
+      const { Utils } = global.ExamFlow;
+      const upcoming = this.getSortedExams(state, now).filter((e) => !e.isPast);
+      const closeThreshold = Number(state.settings && state.settings.closeExamThresholdDays) || 2;
+
+      return upcoming.map((ex, idx) => {
+        const prev = idx > 0 ? upcoming[idx - 1] : null;
+        const gapFromPrev = prev ? Utils.diffCalendarDays(prev.date, ex.date) : null;
+        let gapStatus = 'safe';
+        if (gapFromPrev !== null) {
+          if (gapFromPrev <= closeThreshold) gapStatus = 'tight';
+          else if (gapFromPrev <= closeThreshold + 2) gapStatus = 'moderate';
+        }
+        return {
+          ...ex,
+          gapFromPrev,
+          gapStatus
+        };
+      });
     }
   };
 

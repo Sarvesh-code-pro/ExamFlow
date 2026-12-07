@@ -284,6 +284,14 @@
     ];
 
     const studyLogs = [
+      { date: Utils.addDays(today, -24), minutes: 120, subjectId: 'sub_phy', label: 'Electrostatics' },
+      { date: Utils.addDays(today, -22), minutes: 90, subjectId: 'sub_chem', label: 'Solutions' },
+      { date: Utils.addDays(today, -19), minutes: 160, subjectId: 'sub_math', label: 'Matrices & Determinants' },
+      { date: Utils.addDays(today, -16), minutes: 140, subjectId: 'sub_cs', label: 'Python Revision' },
+      { date: Utils.addDays(today, -14), minutes: 185, subjectId: 'sub_math', label: 'Continuity' },
+      { date: Utils.addDays(today, -11), minutes: 110, subjectId: 'sub_eng', label: 'Reading Passages' },
+      { date: Utils.addDays(today, -9), minutes: 170, subjectId: 'sub_phy', label: 'Gauss Law problems' },
+      { date: Utils.addDays(today, -7), minutes: 135, subjectId: 'sub_chem', label: 'Colligative properties' },
       { date: Utils.addDays(today, -5), minutes: 180, subjectId: 'sub_math', label: 'Calculus & Pre-Board review' },
       { date: Utils.addDays(today, -4), minutes: 150, subjectId: 'sub_cs', label: 'Stacks & File handling' },
       { date: Utils.addDays(today, -3), minutes: 210, subjectId: 'sub_phy', label: 'Current Electricity numericals' },
@@ -291,12 +299,23 @@
       { date: Utils.addDays(today, -1), minutes: 195, subjectId: 'sub_math', label: 'Differential Equations' }
     ];
 
+    const flashcards = [
+      { id: 'fc_1', subjectId: 'sub_phy', front: "Gauss's Law in Electrostatics", back: 'Φ_E = ∮ E · dA = q_enclosed / ε₀', status: 'confident' },
+      { id: 'fc_2', subjectId: 'sub_phy', front: 'Lens Maker’s Formula', back: '1/f = (n - 1) · (1/R₁ - 1/R₂)', status: 'review' },
+      { id: 'fc_3', subjectId: 'sub_phy', front: 'LCR Series Resonance Frequency', back: 'f₀ = 1 / (2π √(LC)) and impedance Z = R', status: 'review' },
+      { id: 'fc_4', subjectId: 'sub_chem', front: 'Nernst Equation at 298 K', back: 'E_cell = E°_cell - (0.0591 / n) · log₁₀([Products]/[Reactants])', status: 'confident' },
+      { id: 'fc_5', subjectId: 'sub_chem', front: 'First-Order Half-Life Formula', back: 't₁/₂ = 0.693 / k (independent of initial concentration)', status: 'review' },
+      { id: 'fc_6', subjectId: 'sub_math', front: 'King’s Property of Definite Integrals', back: '∫ₐᵇ f(x) dx = ∫ₐᵇ f(a + b - x) dx', status: 'confident' },
+      { id: 'fc_7', subjectId: 'sub_math', front: 'Shortest Distance Between Skew Lines', back: 'd = |(b₁ × b₂) · (a₂ - a₁)| / |b₁ × b₂|', status: 'review' },
+      { id: 'fc_8', subjectId: 'sub_cs', front: 'SQL HAVING vs WHERE Clause', back: 'WHERE filters rows before grouping; HAVING filters grouped aggregates after GROUP BY.', status: 'confident' }
+    ];
+
     const examChecklists = {
       ex_eng: { admitCard: true, syllabusRevised: false, mockPapersDone: false, formulaSheet: true, stationeryReady: true }
     };
 
     return {
-      version: 2,
+      version: 3,
       isDemoData: true,
       profile: {
         name: profileOverrides.name || 'Aarav Sharma',
@@ -309,7 +328,8 @@
         closeExamThresholdDays: 2,
         lowCompletionThreshold: 40,
         showChaptersOnCalendar: true,
-        plannerMode: 'balanced'
+        plannerMode: 'balanced',
+        theme: 'aurora'
       },
       subjects,
       chapters,
@@ -317,6 +337,7 @@
       events,
       mockTests,
       studyLogs,
+      flashcards,
       examChecklists,
       dailyPlan: {
         date: today,
@@ -330,7 +351,7 @@
   function createEmptyData(profileOverrides = {}) {
     const { Utils } = global.ExamFlow;
     return {
-      version: 2,
+      version: 3,
       isDemoData: false,
       profile: {
         name: profileOverrides.name || 'Student',
@@ -343,7 +364,8 @@
         closeExamThresholdDays: 2,
         lowCompletionThreshold: 40,
         showChaptersOnCalendar: true,
-        plannerMode: 'balanced'
+        plannerMode: 'balanced',
+        theme: 'aurora'
       },
       subjects: [],
       chapters: [],
@@ -351,6 +373,7 @@
       events: [],
       mockTests: [],
       studyLogs: [],
+      flashcards: [],
       examChecklists: {},
       dailyPlan: {
         date: Utils.getTodayStr(),

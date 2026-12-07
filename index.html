@@ -1,160 +1,189 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="aurora">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ExamFlow — Board Examination Countdown &amp; Smart Study Planner</title>
-  <meta name="description" content="ExamFlow helps board exam students track countdowns, organize subjects and chapters, plan daily study sessions, monitor readiness, and export schedules." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%233b82f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M9 11h14M9 16h10M9 21h7' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='22' cy='21' r='3' fill='%2310b981'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="css/styles.css" />
+  <meta name="description" content="ExamFlow: Next-gen board exam mission control with live countdowns, adaptive study planner, pace simulator, formula flashcards, and .ics calendar export." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f59e0b'/%3E%3Cstop offset='100%25' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='%23090b10'/%3E%3Cpath d='M8 22L16 8l8 14H8z' fill='none' stroke='url(%23g)' stroke-width='2.4' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='18' r='2.3' fill='%2310b981'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/styles.css?v=5" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Mobile Sidebar Backdrop -->
-    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
-
-    <!-- Left Navigation Sidebar -->
-    <aside id="sidebar" class="sidebar" aria-label="Primary Navigation">
-      <div class="sidebar-brand">
-        <div class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-            <path d="M6 12v5c0 2 2.7 3 6 3s6-1 6-3v-5" />
-          </svg>
-        </div>
-        <div class="brand-text">
-          <span class="brand-name">ExamFlow</span>
-          <span class="brand-tag">Your exams. Under control.</span>
-        </div>
-        <button id="sidebar-close-btn" class="icon-btn mobile-only" aria-label="Close navigation menu">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-
-      <nav class="sidebar-nav" id="sidebar-nav">
-        <button class="nav-item active" data-view="dashboard">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-          <span>Dashboard</span>
-        </button>
-
-        <button class="nav-item" data-view="today">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          <span>Today's Planner</span>
-          <span class="nav-badge" id="nav-badge-today">0</span>
-        </button>
-
-        <button class="nav-item" data-view="exams">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          <span>Examinations</span>
-          <span class="nav-badge subtle" id="nav-badge-exams">0</span>
-        </button>
-
-        <button class="nav-item" data-view="subjects">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          <span>Subjects &amp; Chapters</span>
-        </button>
-
-        <button class="nav-item" data-view="events">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          <span>Important Dates</span>
-        </button>
-
-        <button class="nav-item" data-view="analytics">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          <span>Analytics &amp; Mocks</span>
-        </button>
-
-        <button class="nav-item" data-view="calendar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span>Calendar &amp; Export</span>
-        </button>
-
-        <div class="nav-divider"></div>
-
-        <button class="nav-item" data-view="settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>Settings &amp; Data</span>
-        </button>
-      </nav>
-
-      <div class="sidebar-footer">
-        <div id="demo-banner-pill" class="demo-pill hidden">
-          <span>Sample Demo Active</span>
-          <button type="button" id="sidebar-clear-demo-btn" class="link-btn">Clear</button>
-        </div>
-        <button type="button" id="profile-card-btn" class="profile-card">
-          <div class="profile-avatar" id="sidebar-avatar">A</div>
-          <div class="profile-meta">
-            <div class="profile-name" id="sidebar-student-name">Student</div>
-            <div class="profile-sub" id="sidebar-student-board">Class 12 • CBSE</div>
-          </div>
-          <svg class="profile-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-        </button>
-      </div>
-    </aside>
-
-    <!-- Main Workspace -->
-    <div class="main-wrapper">
-      <!-- Top Header -->
-      <header class="topbar">
-        <div class="topbar-left">
-          <button id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="Open navigation menu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  <div class="mc-shell">
+    <!-- Top Mission Control Bar -->
+    <header class="mc-header">
+      <div class="mc-header-inner">
+        <!-- Brand & Demo Pill -->
+        <div class="mc-brand-group">
+          <button type="button" class="mc-brand-btn" data-view="dashboard" aria-label="ExamFlow Home">
+            <span class="mc-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                <polyline points="2 17 12 22 22 17"/>
+                <polyline points="2 12 12 17 22 12"/>
+              </svg>
+            </span>
+            <span class="mc-brand-copy">
+              <span class="mc-brand-name">ExamFlow</span>
+              <span class="mc-brand-tag">Your exams. Your preparation. Under control.</span>
+            </span>
           </button>
-          <div>
-            <h1 id="topbar-title" class="topbar-title">Dashboard</h1>
-            <p id="topbar-subtitle" class="topbar-subtitle">Your exams. Your preparation. Under control.</p>
+
+          <div id="demo-banner-pill" class="demo-pill hidden">
+            <span>Demo Mode</span>
+            <button type="button" id="sidebar-clear-demo-btn" class="link-btn">Clear</button>
           </div>
         </div>
 
-        <div class="topbar-actions">
-          <button type="button" id="focus-pill-btn" class="focus-pill hidden" title="Open active Focus Timer">
+        <!-- Right Utility & Action Cluster -->
+        <div class="mc-utility-actions">
+          <button type="button" id="focus-pill-btn" class="focus-pill hidden" title="Open active Focus Timer & Ambient Audio">
             <span class="pulse-dot"></span>
             <span id="focus-pill-time">25:00</span>
           </button>
+
+          <button type="button" id="theme-cycle-btn" class="btn btn-ghost btn-sm hide-xs" title="Open Theme Studio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <span id="theme-label">Aurora</span>
+          </button>
+
           <button type="button" id="quick-search-btn" class="btn btn-ghost btn-sm hide-xs" title="Quick Jump (Ctrl+K)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <span>Quick Jump</span>
+            <span>Jump</span>
             <kbd class="kbd-hint">Ctrl K</kbd>
           </button>
-          <button type="button" id="quick-export-btn" class="btn btn-ghost btn-sm hide-xs" title="Export schedule to .ics">
+
+          <button type="button" id="quick-export-btn" class="btn btn-ghost btn-sm hide-sm" title="Export schedule to .ics">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Export .ics</span>
+            <span>.ics</span>
           </button>
+
           <button type="button" id="quick-add-btn" class="btn btn-primary btn-sm">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span id="quick-add-label">Add Exam</span>
           </button>
+
+          <button type="button" id="profile-card-btn" class="profile-chip" title="Profile & Settings">
+            <span class="profile-avatar" id="sidebar-avatar">A</span>
+            <span class="profile-chip-text hide-md">
+              <span class="profile-name" id="sidebar-student-name">Student</span>
+              <span class="profile-sub" id="sidebar-student-board">Class 12 • CBSE</span>
+            </span>
+          </button>
+
+          <button type="button" id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
         </div>
-      </header>
+      </div>
 
-      <!-- Main Dynamic View Root -->
-      <main id="view-root" class="view-root" tabindex="-1"></main>
-
-      <!-- Mobile Bottom Navigation -->
-      <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Quick Mobile Navigation">
-        <button class="mb-nav-item active" data-view="dashboard">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-          <span>Home</span>
-        </button>
-        <button class="mb-nav-item" data-view="today">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          <span>Today</span>
-        </button>
-        <button class="mb-nav-item" data-view="exams">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          <span>Exams</span>
-        </button>
-        <button class="mb-nav-item" data-view="subjects">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          <span>Subjects</span>
-        </button>
-        <button class="mb-nav-item" data-view="calendar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span>Calendar</span>
-        </button>
+      <!-- Segmented Navigation Dock -->
+      <nav class="mc-nav-rail" id="primary-nav" aria-label="Primary Navigation">
+        <div class="mc-nav-scroll">
+          <button class="dock-item active" data-view="dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+            <span>Dashboard</span>
+          </button>
+          <button class="dock-item" data-view="today">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span>Today</span>
+            <span class="nav-badge" id="nav-badge-today">0</span>
+          </button>
+          <button class="dock-item" data-view="exams">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Exams</span>
+            <span class="nav-badge subtle" id="nav-badge-exams">0</span>
+          </button>
+          <button class="dock-item" data-view="subjects">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span>Subjects</span>
+          </button>
+          <button class="dock-item" data-view="events">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span>Important Dates</span>
+          </button>
+          <button class="dock-item" data-view="vault">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span>Flashcards</span>
+          </button>
+          <button class="dock-item" data-view="analytics">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>Analytics &amp; Simulator</span>
+          </button>
+          <button class="dock-item" data-view="calendar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>Calendar</span>
+          </button>
+          <button class="dock-item" data-view="settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings</span>
+          </button>
+        </div>
       </nav>
-    </div>
+    </header>
+
+    <!-- Mobile Slide-Over Sheet -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+    <aside id="sidebar" class="mobile-drawer" aria-label="Mobile Navigation Drawer">
+      <div class="drawer-head">
+        <span class="mc-brand-name">ExamFlow Menu</span>
+        <button id="sidebar-close-btn" class="icon-btn" aria-label="Close menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="drawer-links">
+        <button class="drawer-link active" data-view="dashboard">Dashboard</button>
+        <button class="drawer-link" data-view="today">Today's Planner</button>
+        <button class="drawer-link" data-view="exams">Examinations</button>
+        <button class="drawer-link" data-view="subjects">Subjects &amp; Chapters</button>
+        <button class="drawer-link" data-view="events">Important Dates</button>
+        <button class="drawer-link" data-view="vault">Formula Flashcards</button>
+        <button class="drawer-link" data-view="analytics">Analytics &amp; Simulator</button>
+        <button class="drawer-link" data-view="calendar">Calendar &amp; Export</button>
+        <button class="drawer-link" data-view="settings">Settings &amp; Data</button>
+      </div>
+      <div class="drawer-foot">
+        <button type="button" id="mobile-theme-btn" class="btn btn-secondary btn-sm" style="width:100%;">Switch Theme</button>
+        <button type="button" id="mobile-search-btn" class="btn btn-ghost btn-sm" style="width:100%;">Quick Jump (Search)</button>
+      </div>
+    </aside>
+
+    <!-- Main Content Canvas -->
+    <main class="mc-main">
+      <div class="context-ribbon">
+        <div>
+          <h1 id="topbar-title" class="context-title">Dashboard</h1>
+          <p id="topbar-subtitle" class="context-sub">Your exams. Your preparation. Under control.</p>
+        </div>
+        <div class="context-right" id="context-right-slot"></div>
+      </div>
+
+      <div id="view-root" class="view-root" tabindex="-1"></div>
+    </main>
+
+    <!-- Mobile Bottom Dock -->
+    <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Quick Mobile Navigation">
+      <button class="mb-nav-item active" data-view="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="mb-nav-item" data-view="today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>Today</span>
+      </button>
+      <button class="mb-nav-item" data-view="exams">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span>Exams</span>
+      </button>
+      <button class="mb-nav-item" data-view="subjects">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Syllabus</span>
+      </button>
+      <button class="mb-nav-item" data-view="analytics">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span>Analytics</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Modal Portal -->
@@ -163,11 +192,12 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <script defer src="js/utils.js"></script>
-  <script defer src="js/presets.js"></script>
-  <script defer src="js/storage.js"></script>
-  <script defer src="js/engine.js"></script>
-  <script defer src="js/ics.js"></script>
-  <script defer src="js/app.js"></script>
+  <script defer src="js/utils.js?v=5"></script>
+  <script defer src="js/presets.js?v=5"></script>
+  <script defer src="js/storage.js?v=5"></script>
+  <script defer src="js/engine.js?v=5"></script>
+  <script defer src="js/ics.js?v=5"></script>
+  <script defer src="js/audio.js?v=5"></script>
+  <script defer src="js/app.js?v=5"></script>
 </body>
 </html>

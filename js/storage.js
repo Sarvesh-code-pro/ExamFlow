@@ -32,7 +32,7 @@
       const today = Utils.getTodayStr();
 
       const merged = {
-        version: 2,
+        version: 4,
         isDemoData: Boolean(data && data.isDemoData),
         profile: {
           ...base.profile,
@@ -48,6 +48,7 @@
         events: Array.isArray(data && data.events) ? data.events : [],
         mockTests: Array.isArray(data && data.mockTests) ? data.mockTests : [],
         studyLogs: Array.isArray(data && data.studyLogs) ? data.studyLogs : [],
+        flashcards: Array.isArray(data && data.flashcards) ? data.flashcards : [],
         examChecklists: data && typeof data.examChecklists === 'object' && data.examChecklists ? data.examChecklists : {},
         dailyPlan: {
           date: today,
@@ -56,6 +57,10 @@
           extraQuotaMinutes: 0
         }
       };
+
+      if (data && (!data.version || data.version < 4) && !(data.settings && data.settings.themeUserSelected)) {
+        merged.settings.theme = 'aurora';
+      }
 
       if (data && data.dailyPlan && data.dailyPlan.date === today) {
         if (Array.isArray(data.dailyPlan.completedTodayIds)) {

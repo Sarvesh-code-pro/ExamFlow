@@ -4,17 +4,26 @@
 (function (global) {
   'use strict';
 
-  const { Utils, Presets, Storage, Engine, ICS } = global.ExamFlow;
+  const { Utils, Presets, Storage, Engine, ICS, Audio } = global.ExamFlow;
+
+  const THEMES = [
+    { id: 'aurora', label: 'Aurora', desc: 'Deep cosmic navy & electric cyan', swatch: 'linear-gradient(135deg, #22d3ee, #818cf8)' },
+    { id: 'emerald', label: 'Emerald', desc: 'Deep obsidian-pine & mint', swatch: 'linear-gradient(135deg, #10b981, #2dd4bf)' },
+    { id: 'velvet', label: 'Velvet', desc: 'Plum-charcoal & coral violet', swatch: 'linear-gradient(135deg, #c084fc, #fb7185)' },
+    { id: 'obsidian', label: 'Obsidian', desc: 'Carbon black & warm amber', swatch: 'linear-gradient(135deg, #f59e0b, #8b5cf6)' },
+    { id: 'daylight', label: 'Daylight', desc: 'Crisp editorial light paper', swatch: 'linear-gradient(135deg, #4f46e5, #0284c7)' }
+  ];
 
   const VIEW_META = {
-    dashboard: { title: 'Dashboard', subtitle: 'Your exams. Your preparation. Under control.', quickAdd: 'Add Exam' },
-    today: { title: "Today's Smart Study Planner", subtitle: 'Rule-based daily schedule prioritized by deadlines & exam proximity.', quickAdd: 'Add Chapter' },
-    exams: { title: 'Examinations', subtitle: 'Manage your board & test timetable with live countdowns.', quickAdd: 'Add Exam' },
-    subjects: { title: 'Subjects & Chapters', subtitle: 'Track syllabus completion, chapter target dates & readiness scores.', quickAdd: 'Add Subject' },
-    events: { title: 'Important Dates & Events', subtitle: 'Track practicals, admit cards, pre-boards, and result dates.', quickAdd: 'Add Event' },
-    analytics: { title: 'Analytics & Mock Scores', subtitle: 'Track study consistency, weekly hours, workload, and practice test scores.', quickAdd: 'Log Mock Score' },
-    calendar: { title: 'Calendar & Export', subtitle: 'Monthly schedule overview and .ics calendar export.', quickAdd: 'Add Event' },
-    settings: { title: 'Settings & Data', subtitle: 'Customize your student profile, study budget, and LocalStorage backups.', quickAdd: 'Add Exam' }
+    dashboard: { title: 'Mission Control', subtitle: 'Your exams. Your preparation. Under control.', quickAdd: 'Add Exam' },
+    today: { title: "Today's Smart Study Planner", subtitle: 'Rule-based daily execution queue prioritized by deadlines & exam proximity.', quickAdd: 'Add Chapter' },
+    exams: { title: 'Examinations & Gap Timeline', subtitle: 'Proportional exam spacing, board presets, and live countdowns.', quickAdd: 'Add Exam' },
+    subjects: { title: 'Subjects & Syllabus', subtitle: 'Track chapter completion, target dates, revisions & readiness scores.', quickAdd: 'Add Subject' },
+    events: { title: 'Important Dates & Events', subtitle: 'Practicals, admit cards, pre-boards, and result milestones.', quickAdd: 'Add Event' },
+    vault: { title: 'Formula & Revision Flashcards', subtitle: 'Active recall flip-cards for formulas, derivations & key concepts.', quickAdd: 'Add Flashcard' },
+    analytics: { title: 'Analytics & Pace Simulator', subtitle: '30-day heatmap, what-if syllabus simulator & mock test tracker.', quickAdd: 'Log Mock Score' },
+    calendar: { title: 'Calendar & Export', subtitle: 'Monthly schedule grid and RFC 5545 .ics calendar export.', quickAdd: 'Add Event' },
+    settings: { title: 'Settings & Backups', subtitle: 'Student profile, themes, alert thresholds & LocalStorage data.', quickAdd: 'Add Exam' }
   };
 
   const App = {
@@ -28,7 +37,13 @@
       eventsCategory: 'all',
       calYear: new Date().getFullYear(),
       calMonth: new Date().getMonth(),
-      calSelectedDate: Utils.getTodayStr()
+      calSelectedDate: Utils.getTodayStr(),
+      vaultSubject: 'all',
+      vaultStatus: 'all',
+      vaultIndex: 0,
+      vaultFlipped: false,
+      simHours: null,
+      simBuffer: 3
     },
     focusTimer: {
       active: false,
@@ -44,6 +59,8 @@
 
     init() {
       this.state = Storage.load();
+      this.filters.simHours = Math.max(1, Math.round(((Number(this.state.profile.dailyStudyMinutes) || 240) / 60) * 2) / 2);
+      this.applyTheme((this.state.settings && this.state.settings.theme) || 'aurora');
       this.bindShellEvents();
       this.syncSidebarProfile();
       this.render();
@@ -52,6 +69,26 @@
       if (!this.state.profile.onboardingComplete) {
         this.openOnboardingModal();
       }
+    },
+
+    applyTheme(themeId, markExplicit = false) {
+      const valid = THEMES.find((t) => t.id === themeId) || THEMES[0];
+      document.documentElement.setAttribute('data-theme', valid.id);
+      const lbl = document.getElementById('theme-label');
+      if (lbl) lbl.textContent = valid.label;
+      if (this.state && this.state.settings) {
+        this.state.settings.theme = valid.id;
+        if (markExplicit) this.state.settings.themeUserSelected = true;
+      }
+    },
+
+    cycleTheme() {
+      const current = (this.state.settings && this.state.settings.theme) || 'aurora';
+      const idx = THEMES.findIndex((t) => t.id === current);
+      const next = THEMES[(idx + 1) % THEMES.length];
+      this.applyTheme(next.id, true);
+      this.commit(false);
+      Utils.showToast(`Theme switched to ${next.label}`, 'info');
     },
 
     commit(rerender = true) {
@@ -82,10 +119,18 @@
       document.getElementById('quick-add-btn').addEventListener('click', () => {
         if (this.currentView === 'subjects') this.openSubjectModal();
         else if (this.currentView === 'today') this.openChapterModal();
+        else if (this.currentView === 'vault') this.openFlashcardModal();
         else if (this.currentView === 'analytics') this.openMockTestModal();
         else if (this.currentView === 'events' || this.currentView === 'calendar') this.openEventModal();
         else this.openExamModal();
       });
+
+      const themeBtn = document.getElementById('theme-cycle-btn');
+      if (themeBtn) themeBtn.addEventListener('click', () => this.openThemeStudioModal());
+      const mThemeBtn = document.getElementById('mobile-theme-btn');
+      if (mThemeBtn) mThemeBtn.addEventListener('click', () => { this.toggleSidebar(false); this.openThemeStudioModal(); });
+      const mSearchBtn = document.getElementById('mobile-search-btn');
+      if (mSearchBtn) mSearchBtn.addEventListener('click', () => { this.toggleSidebar(false); this.openQuickJumpModal(); });
 
       const quickSearchBtn = document.getElementById('quick-search-btn');
       if (quickSearchBtn) {
@@ -190,6 +235,7 @@
       document.getElementById('quick-add-label').textContent = meta.quickAdd;
 
       this.syncSidebarProfile();
+      this.renderContextSlot();
 
       const root = document.getElementById('view-root');
       switch (this.currentView) {
@@ -208,6 +254,9 @@
         case 'events':
           this.renderEvents(root);
           break;
+        case 'vault':
+          this.renderVault(root);
+          break;
         case 'analytics':
           this.renderAnalytics(root);
           break;
@@ -218,6 +267,23 @@
           this.renderSettings(root);
           break;
       }
+    },
+
+    renderContextSlot() {
+      const slot = document.getElementById('context-right-slot');
+      if (!slot) return;
+      const analytics = Engine.getStudyAnalytics(this.state);
+      slot.innerHTML = `
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span class="streak-pill" title="Consecutive study days">${analytics.streakDays}d Streak • ${Utils.formatDuration(analytics.weeklyMinutes)}/wk</span>
+          ${this.currentView === 'dashboard' ? `<button type="button" class="btn btn-secondary btn-xs" id="ctx-sim-btn">What-If Simulator</button>` : ''}
+          ${this.currentView === 'dashboard' ? `<button type="button" class="btn btn-ghost btn-xs" id="ctx-vault-btn">Flashcards (${(this.state.flashcards || []).length})</button>` : ''}
+        </div>
+      `;
+      const simBtn = document.getElementById('ctx-sim-btn');
+      if (simBtn) simBtn.addEventListener('click', () => this.navigate('analytics'));
+      const vBtn = document.getElementById('ctx-vault-btn');
+      if (vBtn) vBtn.addEventListener('click', () => this.navigate('vault'));
     },
 
     /* ========================================================================
@@ -287,14 +353,14 @@
         <svg width="0" height="0" style="position:absolute">
           <defs>
             <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#6366f1"/>
-              <stop offset="100%" stop-color="#3b82f6"/>
+              <stop offset="0%" stop-color="var(--accent-primary)"/>
+              <stop offset="100%" stop-color="var(--accent-secondary)"/>
             </linearGradient>
           </defs>
         </svg>
 
         <!-- Row 1: Next Exam Countdown + Overall Preparation -->
-        <div class="dashboard-top-grid">
+        <div class="bento-hero-grid">
           <section class="card hero-countdown">
             ${nextExam ? this.renderHeroCountdownInner(nextExam) : `
               <div>
@@ -841,8 +907,42 @@
 
       const upcomingCount = sorted.filter((e) => !e.isPast).length;
       const pastCount = sorted.filter((e) => e.isPast).length;
+      const gapNodes = Engine.getExamGapAnalysis(this.state, now);
 
       root.innerHTML = `
+        ${gapNodes.length >= 2 ? `
+          <section class="card" style="margin-bottom:18px; padding:16px 18px;">
+            <div class="card-header" style="margin-bottom:8px;">
+              <div>
+                <h2 class="card-title">Exam Spacing &amp; Cramming Gap Timeline</h2>
+                <p class="card-subtitle">Visualizes buffer days between consecutive upcoming examinations</p>
+              </div>
+              <span class="badge badge-normal">${gapNodes.length} Upcoming</span>
+            </div>
+            <div class="exam-gap-strip">
+              ${gapNodes.map((g, idx) => `
+                ${idx > 0 ? `
+                  <div class="gap-bridge ${g.gapStatus}">
+                    <span class="badge ${g.gapStatus === 'tight' ? 'badge-critical' : g.gapStatus === 'moderate' ? 'badge-attention' : 'badge-ontrack'}">
+                      ${g.gapFromPrev === 0 ? 'Same day!' : `${g.gapFromPrev}d gap`}
+                    </span>
+                    <div class="gap-line"></div>
+                    <span style="font-size:10px; color:var(--text-muted);">${g.gapStatus === 'tight' ? 'Tight' : g.gapStatus === 'moderate' ? 'Moderate' : 'Safe'}</span>
+                  </div>
+                ` : ''}
+                <div class="gap-node" style="border-color:${g.subject.color}55;">
+                  <div style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12.5px;">
+                    <span class="subject-dot" style="background:${g.subject.color};"></span>
+                    <span>${Utils.escapeHtml(g.subject.name)}</span>
+                  </div>
+                  <div style="font-size:11.5px; color:var(--text-secondary); margin-top:4px;">${Utils.formatDate(g.date, { includeWeekday: false })}</div>
+                  <div class="mono" style="font-size:11px; color:var(--accent-primary); margin-top:2px;">In ${g.daysDiff}d</div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        ` : ''}
+
         <div class="toolbar">
           <div class="pill-tabs">
             <button class="pill-tab ${this.filters.examsTab === 'all' ? 'active' : ''}" data-ex-tab="all">All (${sorted.length})</button>
@@ -1295,7 +1395,218 @@
     },
 
     /* ========================================================================
-       5B. ANALYTICS & MOCK SCORES VIEW
+       5B. FORMULA & REVISION FLASHCARDS VAULT
+       ======================================================================== */
+    renderVault(root) {
+      const cards = Array.isArray(this.state.flashcards) ? this.state.flashcards : [];
+      const subjectMap = Engine.getSubjectMap(this.state);
+      const subFilter = this.filters.vaultSubject;
+      const statusFilter = this.filters.vaultStatus;
+
+      const filtered = cards.filter((c) => {
+        if (subFilter !== 'all' && c.subjectId !== subFilter) return false;
+        if (statusFilter !== 'all' && (c.status || 'review') !== statusFilter) return false;
+        return true;
+      });
+
+      if (this.filters.vaultIndex >= filtered.length) {
+        this.filters.vaultIndex = 0;
+      }
+      const activeCard = filtered[this.filters.vaultIndex] || null;
+      const activeSub = activeCard ? subjectMap.get(activeCard.subjectId) || { name: 'General', color: '#8b5cf6' } : null;
+
+      root.innerHTML = `
+        <div class="toolbar">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <select id="vault-sub-filter" class="search-input" style="padding-left:10px; min-width:170px;">
+              <option value="all" ${subFilter === 'all' ? 'selected' : ''}>All Subjects (${cards.length})</option>
+              ${this.state.subjects.map((s) => `
+                <option value="${s.id}" ${subFilter === s.id ? 'selected' : ''}>${Utils.escapeHtml(s.name)}</option>
+              `).join('')}
+            </select>
+            <div class="pill-tabs">
+              <button class="pill-tab ${statusFilter === 'all' ? 'active' : ''}" data-vf-status="all">All</button>
+              <button class="pill-tab ${statusFilter === 'review' ? 'active' : ''}" data-vf-status="review">Needs Review</button>
+              <button class="pill-tab ${statusFilter === 'confident' ? 'active' : ''}" data-vf-status="confident">Confident</button>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${filtered.length > 1 ? `<button class="btn btn-secondary btn-sm" id="vault-shuffle-btn">Shuffle Deck</button>` : ''}
+            <button class="btn btn-primary btn-sm" id="vault-add-btn">+ Add Flashcard</button>
+          </div>
+        </div>
+
+        ${activeCard ? `
+          <div class="flashcard-stage">
+            <div class="flashcard-3d ${this.filters.vaultFlipped ? 'flipped' : ''}" id="vault-flip-card" role="button" tabindex="0" aria-label="Flip flashcard">
+              <div class="flashcard-face">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span class="badge badge-normal">
+                    <span class="subject-dot" style="background:${activeSub.color};"></span>
+                    ${Utils.escapeHtml(activeSub.name)}
+                  </span>
+                  <span class="badge ${(activeCard.status || 'review') === 'confident' ? 'badge-ontrack' : 'badge-attention'}">
+                    ${(activeCard.status || 'review') === 'confident' ? 'Confident' : 'Needs Review'}
+                  </span>
+                </div>
+                <div class="flashcard-prompt">${Utils.escapeHtml(activeCard.front)}</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-muted);">
+                  <span>Card ${this.filters.vaultIndex + 1} of ${filtered.length}</span>
+                  <span>Click card to reveal formula / answer</span>
+                </div>
+              </div>
+
+              <div class="flashcard-face flashcard-back">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <span class="badge badge-medium">Answer / Formula</span>
+                  <span style="font-size:11.5px; color:var(--text-muted);">${Utils.escapeHtml(activeSub.name)}</span>
+                </div>
+                <div class="flashcard-answer">${Utils.escapeHtml(activeCard.back)}</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-muted);">
+                  <span>Click card to flip back</span>
+                  <span>Active Recall Mode</span>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex; justify-content:center; gap:10px; margin-top:14px; flex-wrap:wrap;">
+              <button class="btn btn-ghost btn-sm" id="vault-prev-btn">&larr; Prev</button>
+              <button class="btn btn-secondary btn-sm" id="vault-toggle-status">
+                ${(activeCard.status || 'review') === 'confident' ? 'Mark Needs Review' : 'Mark Confident ✓'}
+              </button>
+              <button class="btn btn-ghost btn-sm" id="vault-next-btn">Next &rarr;</button>
+            </div>
+          </div>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">All Matching Cards (${filtered.length})</h2>
+                <p class="card-subtitle">Manage your active-recall formulas, derivations &amp; key definitions</p>
+              </div>
+            </div>
+            <div class="timeline-list">
+              ${filtered.map((fc, idx) => {
+                const sub = subjectMap.get(fc.subjectId) || { name: 'General', color: '#8b5cf6' };
+                return `
+                  <div class="timeline-row" style="flex-wrap:wrap; ${idx === this.filters.vaultIndex ? 'border-color:var(--border-accent);' : ''}">
+                    <div style="flex:1; min-width:220px; cursor:pointer;" data-jump-card="${idx}">
+                      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span class="subject-dot" style="background:${sub.color};"></span>
+                        <strong style="font-size:13.5px;">${Utils.escapeHtml(fc.front)}</strong>
+                        <span class="badge ${(fc.status || 'review') === 'confident' ? 'badge-ontrack' : 'badge-attention'}">
+                          ${(fc.status || 'review') === 'confident' ? 'Confident' : 'Needs Review'}
+                        </span>
+                      </div>
+                      <div class="mono" style="font-size:12px; color:var(--text-secondary); margin-top:4px;">${Utils.escapeHtml(fc.back)}</div>
+                    </div>
+                    <div style="display:flex; gap:6px;">
+                      <button class="icon-btn" data-edit-fc="${fc.id}" title="Edit flashcard">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                      </button>
+                      <button class="icon-btn danger" data-delete-fc="${fc.id}" title="Delete flashcard">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        ` : `
+          <div class="empty-state">
+            <div class="empty-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            </div>
+            <h3>No Flashcards Match This Filter</h3>
+            <p>Add formulas, laws, reaction mechanisms, or key definitions to practice rapid active recall before exams.</p>
+            <button class="btn btn-primary btn-sm" id="vault-empty-add">+ Add First Flashcard</button>
+          </div>
+        `}
+      `;
+
+      document.getElementById('vault-sub-filter').addEventListener('change', (e) => {
+        this.filters.vaultSubject = e.target.value;
+        this.filters.vaultIndex = 0;
+        this.filters.vaultFlipped = false;
+        this.render();
+      });
+      root.querySelectorAll('[data-vf-status]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.filters.vaultStatus = btn.dataset.vfStatus;
+          this.filters.vaultIndex = 0;
+          this.filters.vaultFlipped = false;
+          this.render();
+        });
+      });
+
+      const addBtn = document.getElementById('vault-add-btn');
+      if (addBtn) addBtn.addEventListener('click', () => this.openFlashcardModal());
+      const empAdd = document.getElementById('vault-empty-add');
+      if (empAdd) empAdd.addEventListener('click', () => this.openFlashcardModal());
+
+      const flipCard = document.getElementById('vault-flip-card');
+      if (flipCard) {
+        const doFlip = () => {
+          this.filters.vaultFlipped = !this.filters.vaultFlipped;
+          flipCard.classList.toggle('flipped', this.filters.vaultFlipped);
+        };
+        flipCard.addEventListener('click', doFlip);
+        flipCard.addEventListener('keydown', (e) => {
+          if (e.key === ' ' || e.key === 'Enter') {
+            e.preventDefault();
+            doFlip();
+          }
+        });
+      }
+
+      const prevBtn = document.getElementById('vault-prev-btn');
+      if (prevBtn) {
+        prevBtn.addEventListener('click', () => {
+          this.filters.vaultIndex = (this.filters.vaultIndex - 1 + filtered.length) % filtered.length;
+          this.filters.vaultFlipped = false;
+          this.render();
+        });
+      }
+      const nextBtn = document.getElementById('vault-next-btn');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+          this.filters.vaultIndex = (this.filters.vaultIndex + 1) % filtered.length;
+          this.filters.vaultFlipped = false;
+          this.render();
+        });
+      }
+      const shufBtn = document.getElementById('vault-shuffle-btn');
+      if (shufBtn) {
+        shufBtn.addEventListener('click', () => {
+          this.filters.vaultIndex = Math.floor(Math.random() * filtered.length);
+          this.filters.vaultFlipped = false;
+          this.render();
+          Utils.showToast('Deck shuffled!', 'info');
+        });
+      }
+      const togStatus = document.getElementById('vault-toggle-status');
+      if (togStatus && activeCard) {
+        togStatus.addEventListener('click', () => {
+          activeCard.status = (activeCard.status || 'review') === 'confident' ? 'review' : 'confident';
+          this.commit(true);
+        });
+      }
+
+      root.querySelectorAll('[data-jump-card]').forEach((el) => {
+        el.addEventListener('click', () => {
+          this.filters.vaultIndex = Number(el.dataset.jumpCard) || 0;
+          this.filters.vaultFlipped = false;
+          this.render();
+        });
+      });
+      root.querySelectorAll('[data-edit-fc]').forEach((b) => b.addEventListener('click', () => this.openFlashcardModal(b.dataset.editFc)));
+      root.querySelectorAll('[data-delete-fc]').forEach((b) => b.addEventListener('click', () => this.deleteFlashcard(b.dataset.deleteFc)));
+    },
+
+    /* ========================================================================
+       5C. ANALYTICS & WHAT-IF PACE SIMULATOR VIEW
        ======================================================================== */
     renderAnalytics(root) {
       const now = new Date();
@@ -1303,6 +1614,14 @@
       const stats = Engine.getOverallStats(this.state, now);
       const subjectMap = Engine.getSubjectMap(this.state);
       const mocks = [...(this.state.mockTests || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+      const simHours = this.filters.simHours || Math.max(1, ((Number(this.state.profile.dailyStudyMinutes) || 240) / 60));
+      const simBuffer = Number(this.filters.simBuffer) || 3;
+      const simResult = Engine.simulatePace(this.state, {
+        dailyMinutes: Math.round(simHours * 60),
+        bufferDays: simBuffer,
+        now
+      });
 
       // SVG 7-day bar chart scaling
       const maxMins = Math.max(60, ...analytics.last7Days.map((d) => d.minutes), Number(this.state.profile.dailyStudyMinutes) || 240);
@@ -1316,25 +1635,118 @@
         <div class="grid grid-4" style="margin-bottom:18px;">
           <div class="card">
             <div class="kpi-mini-lbl">Study Consistency</div>
-            <div style="font-size:24px; font-weight:700; color:#fcd34d; margin-top:4px;">${analytics.streakDays} Day${analytics.streakDays === 1 ? '' : 's'}</div>
+            <div style="font-size:24px; font-weight:800; color:var(--accent-amber); margin-top:4px;">${analytics.streakDays} Day${analytics.streakDays === 1 ? '' : 's'}</div>
             <div style="font-size:11.5px; color:var(--text-muted);">Active streak</div>
           </div>
           <div class="card">
             <div class="kpi-mini-lbl">Logged This Week</div>
-            <div style="font-size:24px; font-weight:700; color:#93c5fd; margin-top:4px;">${Utils.formatDuration(analytics.weeklyMinutes)}</div>
+            <div style="font-size:24px; font-weight:800; color:var(--accent-blue); margin-top:4px;">${Utils.formatDuration(analytics.weeklyMinutes)}</div>
             <div style="font-size:11.5px; color:var(--text-muted);">${Utils.formatDuration(analytics.todayLoggedMinutes)} logged today</div>
           </div>
           <div class="card">
             <div class="kpi-mini-lbl">Mock Paper Average</div>
-            <div style="font-size:24px; font-weight:700; color:#6ee7b7; margin-top:4px;">${analytics.avgMockPercent !== null ? analytics.avgMockPercent + '%' : '—'}</div>
+            <div style="font-size:24px; font-weight:800; color:var(--accent-emerald); margin-top:4px;">${analytics.avgMockPercent !== null ? analytics.avgMockPercent + '%' : '—'}</div>
             <div style="font-size:11.5px; color:var(--text-muted);">${analytics.totalMocks} paper${analytics.totalMocks === 1 ? '' : 's'} logged</div>
           </div>
           <div class="card">
             <div class="kpi-mini-lbl">Pending Syllabus Effort</div>
-            <div style="font-size:24px; font-weight:700; margin-top:4px;">${Utils.formatDuration(analytics.totalPendingMinutes)}</div>
+            <div style="font-size:24px; font-weight:800; margin-top:4px;">${Utils.formatDuration(analytics.totalPendingMinutes)}</div>
             <div style="font-size:11.5px; color:var(--text-muted);">${analytics.revisedCount} chapter${analytics.revisedCount === 1 ? '' : 's'} revised</div>
           </div>
         </div>
+
+        <!-- What-If Readiness & Pace Simulator -->
+        <section class="card" style="margin-bottom:18px; border-color:var(--border-accent);">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">What-If Readiness &amp; Pace Simulator</h2>
+              <p class="card-subtitle">Simulate how daily study hours &amp; pre-exam revision buffers affect your completion date and Readiness Scores</p>
+            </div>
+            <button class="btn btn-primary btn-xs" id="sim-apply-btn">Apply ${simHours}h/day to Profile</button>
+          </div>
+
+          <div class="grid grid-2" style="margin-bottom:16px;">
+            <div class="preset-card" style="margin:0;">
+              <div style="display:flex; justify-content:space-between;">
+                <label for="sim-hours-range" style="font-weight:600; font-size:13px;">Hypothetical Daily Study Hours</label>
+                <strong class="mono" style="color:var(--accent-primary);">${simHours}h / day</strong>
+              </div>
+              <input id="sim-hours-range" class="sim-slider" type="range" min="1" max="10" step="0.5" value="${simHours}" />
+              <span style="font-size:11.5px; color:var(--text-muted);">Current profile target: ${((Number(this.state.profile.dailyStudyMinutes) || 240) / 60).toFixed(1).replace(/\.0$/, '')}h/day</span>
+            </div>
+
+            <div class="preset-card" style="margin:0;">
+              <div style="display:flex; justify-content:space-between;">
+                <label for="sim-buffer-range" style="font-weight:600; font-size:13px;">Pre-Exam Revision Buffer</label>
+                <strong class="mono" style="color:var(--accent-blue);">${simBuffer} day${simBuffer === 1 ? '' : 's'}</strong>
+              </div>
+              <input id="sim-buffer-range" class="sim-slider" type="range" min="0" max="7" step="1" value="${simBuffer}" />
+              <span style="font-size:11.5px; color:var(--text-muted);">Days reserved purely for mock papers before each exam</span>
+            </div>
+          </div>
+
+          <div class="grid grid-3" style="margin-bottom:14px;">
+            <div class="kpi-mini">
+              <div class="kpi-mini-lbl">Projected Syllabus Finish</div>
+              <div class="kpi-mini-val" style="font-size:16px;">${Utils.formatDate(simResult.projectedFinishDate, { includeWeekday: false })}</div>
+              <div style="font-size:11px; color:var(--text-muted);">${simResult.daysNeeded} study day${simResult.daysNeeded === 1 ? '' : 's'} needed</div>
+            </div>
+            <div class="kpi-mini">
+              <div class="kpi-mini-lbl">First Exam Margin</div>
+              <div class="kpi-mini-val" style="font-size:16px; color:${simResult.marginDays === null ? 'var(--text-primary)' : simResult.marginDays >= 0 ? 'var(--accent-emerald)' : 'var(--accent-rose)'};">
+                ${simResult.marginDays === null ? 'No exam set' : simResult.marginDays >= 0 ? `+${simResult.marginDays}d surplus` : `${Math.abs(simResult.marginDays)}d deficit`}
+              </div>
+              <div style="font-size:11px; color:var(--text-muted);">${simResult.firstExam ? `${simResult.firstExam.subject.name} in ${simResult.daysUntilFirstExam}d` : 'Add exam to compare'}</div>
+            </div>
+            <div class="kpi-mini">
+              <div class="kpi-mini-lbl">Remaining Effort</div>
+              <div class="kpi-mini-val" style="font-size:16px;">${Utils.formatDuration(simResult.pendingMinutes)}</div>
+              <div style="font-size:11px; color:var(--text-muted);">Across all pending chapters</div>
+            </div>
+          </div>
+
+          ${simResult.subjectProjections.length ? `
+            <div class="grid grid-3">
+              ${simResult.subjectProjections.map((sp) => {
+                const delta = sp.simScore - sp.beforeScore;
+                return `
+                  <div class="subject-prog-item" style="padding:10px 12px;">
+                    <div class="subject-prog-head">
+                      <span class="subject-prog-name" style="font-size:12.5px;">
+                        <span class="subject-dot" style="background:${sp.subject.color};"></span>
+                        ${Utils.escapeHtml(sp.subject.name)}
+                      </span>
+                      <span class="badge ${sp.feasible ? 'badge-ontrack' : 'badge-risk'}">
+                        ${sp.beforeScore} &rarr; ${sp.simScore} ${delta !== 0 ? `(${delta > 0 ? '+' : ''}${delta})` : ''}
+                      </span>
+                    </div>
+                    <div style="font-size:11.5px; color:var(--text-muted);">
+                      ${sp.pendingMinutes > 0 ? `Needs ~${Utils.formatDuration(sp.recommendedDailyMins)}/day` : 'Syllabus complete'}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+        </section>
+
+        <!-- 30-Day Consistency Heatmap -->
+        <section class="card" style="margin-bottom:18px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">30-Day Study Activity Heatmap</h2>
+              <p class="card-subtitle">Daily logged study intensity over the past 30 days</p>
+            </div>
+            <button class="btn btn-secondary btn-xs" id="an-log-study">+ Log Study Time</button>
+          </div>
+          <div class="heatmap-grid">
+            ${analytics.last30Days.map((day, idx) => `
+              <div class="hm-cell lvl-${day.level}" title="${Utils.escapeHtml(day.label)}: ${Utils.formatDuration(day.minutes)}">
+                ${idx === 29 ? 'Now' : ''}
+              </div>
+            `).join('')}
+          </div>
+        </section>
 
         <div class="grid grid-2" style="margin-bottom:18px;">
           <section class="card">
@@ -1343,18 +1755,17 @@
                 <h2 class="card-title">Last 7 Days Study Time</h2>
                 <p class="card-subtitle">Dashed line shows your daily ${Utils.formatDuration(this.state.profile.dailyStudyMinutes)} target</p>
               </div>
-              <button class="btn btn-secondary btn-xs" id="an-log-study">+ Log Study Time</button>
             </div>
             <div class="chart-wrap">
               <svg class="bar-chart-svg" viewBox="0 0 ${chartW} ${chartH}" role="img" aria-label="7-day study minutes chart">
                 <defs>
                   <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#818cf8"/>
-                    <stop offset="100%" stop-color="#3b82f6"/>
+                    <stop offset="0%" stop-color="var(--accent-primary)"/>
+                    <stop offset="100%" stop-color="var(--accent-secondary)"/>
                   </linearGradient>
                 </defs>
                 <line x1="30" y1="${targetY}" x2="${chartW - 20}" y2="${targetY}" stroke="rgba(16,185,129,0.5)" stroke-dasharray="5 4" stroke-width="1.5"/>
-                <text x="${chartW - 22}" y="${Math.max(14, targetY - 5)}" text-anchor="end" fill="#6ee7b7" font-size="10">Daily Goal</text>
+                <text x="${chartW - 22}" y="${Math.max(14, targetY - 5)}" text-anchor="end" fill="#10b981" font-size="10">Daily Goal</text>
                 ${analytics.last7Days.map((d, idx) => {
                   const x = Math.round(35 + idx * (barW + gap));
                   const h = d.minutes === 0 ? 4 : Math.max(8, Math.round((d.minutes / maxMins) * 120));
@@ -1362,8 +1773,8 @@
                   return `
                     <g>
                       <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="6" fill="${d.minutes > 0 ? 'url(#barGrad)' : 'rgba(148,163,184,0.16)'}"></rect>
-                      <text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" fill="#cbd5e1" font-size="10.5">${d.minutes > 0 ? Utils.formatDuration(d.minutes) : '0'}</text>
-                      <text x="${x + barW / 2}" y="168" text-anchor="middle" fill="#94a3b8" font-size="11">${d.label}</text>
+                      <text x="${x + barW / 2}" y="${y - 6}" text-anchor="middle" fill="var(--text-secondary)" font-size="10.5">${d.minutes > 0 ? Utils.formatDuration(d.minutes) : '0'}</text>
+                      <text x="${x + barW / 2}" y="168" text-anchor="middle" fill="var(--text-muted)" font-size="11">${d.label}</text>
                     </g>
                   `;
                 }).join('')}
@@ -1449,6 +1860,20 @@
           `}
         </section>
       `;
+
+      document.getElementById('sim-hours-range').addEventListener('input', (e) => {
+        this.filters.simHours = parseFloat(e.target.value);
+        this.render();
+      });
+      document.getElementById('sim-buffer-range').addEventListener('input', (e) => {
+        this.filters.simBuffer = parseInt(e.target.value, 10);
+        this.render();
+      });
+      document.getElementById('sim-apply-btn').addEventListener('click', () => {
+        this.state.profile.dailyStudyMinutes = Math.round(simHours * 60);
+        this.commit(true);
+        Utils.showToast(`Applied ${simHours}h/day to your study profile & regenerated Today's Plan!`, 'success');
+      });
 
       document.getElementById('an-log-study').addEventListener('click', () => this.openLogStudyModal());
       document.getElementById('an-add-mock').addEventListener('click', () => this.openMockTestModal());
@@ -1740,6 +2165,18 @@
             </div>
 
             <div class="preset-card">
+              <strong>Appearance &amp; Theme</strong>
+              <span style="font-size:12.5px; color:var(--text-secondary);">Switch between high-craft dark and daylight editorial themes.</span>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                ${THEMES.map((t) => `
+                  <button type="button" class="btn ${(settings.theme || 'obsidian') === t.id ? 'btn-primary' : 'btn-secondary'} btn-xs" data-set-theme="${t.id}">
+                    ${t.label}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="preset-card">
               <strong>Board Timetable Presets (Editable Sample Dates)</strong>
               <span style="font-size:12.5px; color:var(--text-secondary);">Load CBSE Class 12 Science, Commerce, or Class 10 sample timetables.</span>
               <div><button class="btn btn-secondary btn-xs" id="set-open-presets">Choose Board Preset</button></div>
@@ -1790,6 +2227,14 @@
 
         this.commit(true);
         Utils.showToast('Settings saved & study plan updated.', 'success');
+      });
+
+      root.querySelectorAll('[data-set-theme]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.applyTheme(btn.dataset.setTheme, true);
+          this.commit(true);
+          Utils.showToast(`Theme set to ${btn.textContent.trim()}`, 'info');
+        });
       });
 
       document.getElementById('set-open-presets').addEventListener('click', () => this.openPresetModal());
@@ -2687,6 +3132,8 @@
         } else {
           this.focusTimer.running = false;
           clearInterval(this.focusTimer.intervalId);
+          Audio.stop();
+          Audio.playChime();
           this.logStudyMinutes(Math.round(this.focusTimer.totalSeconds / 60), '', `Focus: ${this.focusTimer.chapterTitle}`);
           this.commit(false);
           this.syncFocusPill();
@@ -2723,13 +3170,33 @@
         </div>
         <div class="modal-body" style="text-align:center;">
           <div style="font-size:14px; font-weight:600; margin-bottom:14px;">${Utils.escapeHtml(ft.chapterTitle)}</div>
-          <div id="focus-modal-clock" class="tabular" style="font-size:52px; font-weight:700; letter-spacing:0.03em; margin:10px 0 20px;">
+          <div id="focus-modal-clock" class="mono" style="font-size:52px; font-weight:700; letter-spacing:0.03em; margin:10px 0 20px;">
             ${this.formatClock(ft.remainingSeconds)}
           </div>
-          <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+          <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-bottom:18px;">
             <button class="btn btn-primary btn-sm" id="ft-toggle-btn">${ft.running ? 'Pause' : 'Resume'}</button>
             <button class="btn btn-secondary btn-sm" id="ft-25-btn">Reset 25m</button>
             <button class="btn btn-secondary btn-sm" id="ft-complete-btn">Mark Chapter Completed</button>
+          </div>
+          <div class="preset-card" style="text-align:left; margin:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <strong style="font-size:12.5px;">Ambient Focus Soundscape (Offline Web Audio)</strong>
+              <span class="badge badge-normal" id="ft-audio-badge">${Audio.activeMode === 'off' ? 'Muted' : Audio.activeMode}</span>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+              ${[
+                { id: 'off', label: 'Off' },
+                { id: 'rain', label: 'Soft Rain' },
+                { id: 'brown', label: 'Brown Noise' },
+                { id: 'binaural', label: 'Binaural Focus' }
+              ].map((s) => `
+                <button type="button" class="btn ${Audio.activeMode === s.id ? 'btn-primary' : 'btn-ghost'} btn-xs" data-sound-mode="${s.id}">${s.label}</button>
+              `).join('')}
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; margin-top:6px;">
+              <span style="font-size:11.5px; color:var(--text-muted);">Volume</span>
+              <input id="ft-volume-range" class="sim-slider" type="range" min="0.05" max="0.8" step="0.05" value="${Audio.volume}" />
+            </div>
           </div>
         </div>
         <div class="modal-footer" style="justify-content:space-between;">
@@ -2739,6 +3206,18 @@
       `);
 
       document.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', () => this.closeModal()));
+      document.querySelectorAll('[data-sound-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = Audio.start(btn.dataset.soundMode);
+          document.querySelectorAll('[data-sound-mode]').forEach((b) => {
+            b.className = `btn ${b.dataset.soundMode === mode ? 'btn-primary' : 'btn-ghost'} btn-xs`;
+          });
+          const badge = document.getElementById('ft-audio-badge');
+          if (badge) badge.textContent = mode === 'off' ? 'Muted' : mode;
+        });
+      });
+      const volSlider = document.getElementById('ft-volume-range');
+      if (volSlider) volSlider.addEventListener('input', (e) => Audio.setVolume(e.target.value));
       document.getElementById('ft-toggle-btn').addEventListener('click', (e) => {
         this.focusTimer.running = !this.focusTimer.running;
         e.target.textContent = this.focusTimer.running ? 'Pause' : 'Resume';
@@ -2754,12 +3233,14 @@
           this.toggleChapterCompletion(ch.id);
         }
         clearInterval(this.focusTimer.intervalId);
+        Audio.stop();
         this.focusTimer.active = false;
         this.syncFocusPill();
         this.closeModal();
       });
       document.getElementById('ft-stop-btn').addEventListener('click', () => {
         clearInterval(this.focusTimer.intervalId);
+        Audio.stop();
         this.focusTimer.active = false;
         this.focusTimer.running = false;
         this.syncFocusPill();
@@ -2992,6 +3473,95 @@
       });
     },
 
+    deleteFlashcard(cardId) {
+      const fc = (this.state.flashcards || []).find((f) => f.id === cardId);
+      if (!fc) return;
+      this.confirmAction({
+        title: 'Delete Flashcard?',
+        message: `Remove "${fc.front}" from your formula vault?`,
+        confirmText: 'Delete Card',
+        danger: true,
+        onConfirm: () => {
+          this.state.flashcards = this.state.flashcards.filter((f) => f.id !== cardId);
+          this.commit(true);
+          Utils.showToast('Flashcard deleted.', 'info');
+        }
+      });
+    },
+
+    openFlashcardModal(cardId = null) {
+      if (!Array.isArray(this.state.flashcards)) this.state.flashcards = [];
+      const editing = cardId ? this.state.flashcards.find((f) => f.id === cardId) : null;
+      const selectedSub = editing ? editing.subjectId : (this.state.subjects[0] ? this.state.subjects[0].id : '');
+
+      this.openModal(`
+        <div class="modal-header">
+          <h3 class="modal-title">${editing ? 'Edit Flashcard' : 'Add Formula / Revision Flashcard'}</h3>
+          <button class="icon-btn" data-close-modal aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <form id="flashcard-form">
+          <div class="modal-body form-grid">
+            <div class="form-row-2">
+              <div class="field">
+                <label for="fc-sub">Subject</label>
+                <select id="fc-sub">
+                  <option value="">General</option>
+                  ${this.state.subjects.map((s) => `
+                    <option value="${s.id}" ${selectedSub === s.id ? 'selected' : ''}>${Utils.escapeHtml(s.name)}</option>
+                  `).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label for="fc-status">Confidence</label>
+                <select id="fc-status">
+                  <option value="review" ${!editing || editing.status === 'review' ? 'selected' : ''}>Needs Review</option>
+                  <option value="confident" ${editing && editing.status === 'confident' ? 'selected' : ''}>Confident</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="fc-front">Front (Question / Concept / Law Name)</label>
+              <input id="fc-front" type="text" required placeholder="e.g., Snell's Law of Refraction" value="${editing ? Utils.escapeHtml(editing.front) : ''}" />
+            </div>
+            <div class="field">
+              <label for="fc-back">Back (Formula / Equation / Key Answer)</label>
+              <textarea id="fc-back" rows="3" required placeholder="e.g., n₁ sin(i) = n₂ sin(r)">${editing ? Utils.escapeHtml(editing.back) : ''}</textarea>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal>Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm">${editing ? 'Save Flashcard' : 'Add Flashcard'}</button>
+          </div>
+        </form>
+      `);
+
+      document.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', () => this.closeModal()));
+      document.getElementById('flashcard-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const subjectId = document.getElementById('fc-sub').value;
+        const status = document.getElementById('fc-status').value;
+        const front = document.getElementById('fc-front').value.trim();
+        const back = document.getElementById('fc-back').value.trim();
+        if (!front || !back) return;
+
+        if (editing) {
+          editing.subjectId = subjectId;
+          editing.status = status;
+          editing.front = front;
+          editing.back = back;
+          Utils.showToast('Flashcard updated.', 'success');
+        } else {
+          this.state.flashcards.push({ id: Utils.uid('fc'), subjectId, status, front, back });
+          Utils.showToast('Flashcard added to vault!', 'success');
+        }
+        this.state.isDemoData = false;
+        this.closeModal();
+        this.commit(true);
+      });
+    },
+
     openQuickJumpModal() {
       const subjectMap = Engine.getSubjectMap(this.state);
       const entries = [
@@ -3026,6 +3596,12 @@
           title: ev.title,
           sub: Utils.formatDate(ev.date),
           view: 'events'
+        })),
+        ...(this.state.flashcards || []).map((fc) => ({
+          type: 'Flashcard',
+          title: fc.front,
+          sub: fc.back,
+          view: 'vault'
         }))
       ];
 
@@ -3083,6 +3659,49 @@
       inputEl.focus();
       inputEl.addEventListener('input', (e) => renderList(e.target.value));
       document.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', () => this.closeModal()));
+    },
+
+    openThemeStudioModal() {
+      const current = (this.state.settings && this.state.settings.theme) || 'aurora';
+      this.openModal(`
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title">Theme Studio</h3>
+            <p style="margin:2px 0 0; font-size:12px; color:var(--text-muted);">Choose a visual theme — updates immediately &amp; saves automatically</p>
+          </div>
+          <button class="icon-btn" data-close-modal aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="theme-studio-grid">
+            ${THEMES.map((t) => `
+              <button type="button" class="theme-card-btn ${current === t.id ? 'active' : ''}" data-pick-theme="${t.id}">
+                <span class="theme-swatch-dual" style="background:${t.swatch};"></span>
+                <div>
+                  <div style="font-weight:700; font-size:13.5px;">${t.label}</div>
+                  <div style="font-size:11.5px; color:var(--text-muted);">${t.desc}</div>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-primary btn-sm" data-close-modal>Done</button>
+        </div>
+      `);
+
+      document.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', () => this.closeModal()));
+      document.querySelectorAll('[data-pick-theme]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.pickTheme;
+          this.applyTheme(id, true);
+          this.commit(true);
+          document.querySelectorAll('[data-pick-theme]').forEach((b) => b.classList.toggle('active', b === btn));
+          const picked = THEMES.find((t) => t.id === id);
+          Utils.showToast(`Theme switched to ${picked ? picked.label : id}`, 'success');
+        });
+      });
     }
   };
 
